@@ -43,7 +43,7 @@ Django + Django REST Framework  (stateless, no database)
         │
         ├── Valhalla   truck routing, alternates      (OSRM as fallback)
         ├── Open-Meteo hourly forecast: wind, rain, snow  (MET Norway as fallback)
-        └── Photon     place search
+        └── Photon     place search  (the browser asks it directly if the API cannot)
 ```
 
 A single request to `/api/plan/` returns everything the UI needs: the routes, their checkpoints with weather and risk, the ranking, and the heatmap grid for all 49 forecast hours. After that the map, the route comparison and the forecast slider all run in the browser with no further requests.

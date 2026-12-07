@@ -25,8 +25,39 @@ async function errorMessage(response: Response): Promise<string> {
   return `Request failed (${response.status}).`;
 }
 
-export function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
-  return request(`/api/geocode/?q=${encodeURIComponent(query)}`, { signal });
+const PHOTON_URL = "https://photon.komoot.io/api";
+
+/**
+ * Place suggestions. The Django API is asked first (it caches results); if it
+ * cannot reach the geocoder, the browser asks the geocoder directly.
+ */
+export async function searchPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
+  try {
+    return await request(`/api/geocode/?q=${encodeURIComponent(query)}`, { signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    return searchPhoton(query, signal);
+  }
+}
+
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] };
+  properties: Record<string, string | undefined>;
+}
+
+async function searchPhoton(query: string, signal: AbortSignal): Promise<Place[]> {
+  const url = `${PHOTON_URL}?q=${encodeURIComponent(query)}&limit=6&lang=en`;
+  const body = await request<{ features: PhotonFeature[] }>(url, { signal });
+  const places = body.features.map(({ geometry, properties: p }) => {
+    const street = [p.housenumber, p.street].filter(Boolean).join(" ");
+    const parts = [p.name, street, p.city, p.state, p.country].filter(Boolean);
+    return {
+      label: [...new Set(parts)].join(", "),
+      lon: geometry.coordinates[0],
+      lat: geometry.coordinates[1],
+    };
+  });
+  return places.filter((place, i) => places.findIndex((p) => p.label === place.label) === i);
 }
 
 export function planTrip(trip: TripRequest): Promise<Plan> {
