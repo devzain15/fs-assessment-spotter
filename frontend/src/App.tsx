@@ -87,7 +87,10 @@ export default function App() {
             {selectedRoute && (
               <CheckpointTable route={selectedRoute} onFocus={focusCheckpoint} />
             )}
-            <p className="hint">Times are shown in your browser's time zone.</p>
+            <p className="hint">
+              Times are shown in your browser's time zone. Forecast:{" "}
+              {plan.weather_sources.join(", ")}.
+            </p>
           </>
         )}
       </aside>

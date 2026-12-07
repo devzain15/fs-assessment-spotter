@@ -15,12 +15,16 @@ from .risk import RiskLevel
 from .routing import find_routes
 from .weather import fetch_forecasts
 
-# Checkpoints are snapped to a lat/lon grid before fetching weather so that
-# nearby checkpoints (and overlapping routes) share one forecast. Forecast
-# models are no finer than ~0.1° anyway. Longer trips use a coarser grid to
-# stay within ``settings.WEATHER_MAX_CHECKPOINT_LOCATIONS``; each checkpoint
-# is still evaluated at its own arrival time.
-SNAP_RESOLUTIONS_DEG = (0.1, 0.2, 0.25, 0.5, 1.0)
+# Weather is looked up on a lat/lon grid of cells rather than at each exact
+# checkpoint: nearby checkpoints and overlapping routes share one forecast,
+# and forecast models are no finer than ~0.1° anyway. The cells fetched are
+# those the routes pass through, independent of the sampling interval, so
+# switching between 10, 25 and 50 miles reuses the cached forecasts. Longer
+# trips use a coarser grid to stay within
+# ``settings.WEATHER_MAX_CHECKPOINT_LOCATIONS``; each checkpoint is still
+# evaluated at its own arrival time.
+SNAP_RESOLUTIONS_DEG = (0.1, 0.2, 0.25, 0.5, 1.0, 2.0)
+ROUTE_SAMPLE_STEP_MI = 3.0
 
 
 def plan_trip(
@@ -33,7 +37,7 @@ def plan_trip(
     paths = find_routes(origin, destination)
     route_checkpoints = [build_checkpoints(path, departure, interval_mi) for path in paths]
 
-    resolution = _snap_resolution(route_checkpoints)
+    resolution, cells = _route_cells(paths)
     spacing, grid = heatmap.corridor_grid(paths)
 
     forecast_start = departure.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
@@ -42,8 +46,8 @@ def plan_trip(
     # rounded down to the hour.
     hours = max(heatmap.FORECAST_HOURS, math.ceil(longest_s / 3600) + 2)
 
-    locations = {_snap(c.point, resolution) for cps in route_checkpoints for c in cps}
-    forecasts = fetch_forecasts([*locations, *grid], forecast_start, hours)
+    cells |= {_snap(c.point, resolution) for cps in route_checkpoints for c in cps}
+    forecasts = fetch_forecasts([*cells, *grid], forecast_start, hours)
 
     names = [f"Route {chr(ord('A') + i)}" for i in range(len(paths))]
     candidates = []
@@ -64,6 +68,7 @@ def plan_trip(
         "load_lb": load_lb,
         "interval_mi": interval_mi,
         "routes": routes,
+        "weather_sources": sorted({series.source for series in forecasts.values()}),
         "recommendation": {
             "route_id": ranked[0].name,
             "reason": recommend.explain(ranked),
@@ -74,7 +79,11 @@ def plan_trip(
             "hours": heatmap.FORECAST_HOURS,
             "spacing_deg": spacing,
             "points": [
-                {"lat": lat, "lon": lon, **heatmap.grid_scores(forecasts[(lat, lon)], load_lb)}
+                {
+                    "lat": lat,
+                    "lon": lon,
+                    **heatmap.grid_scores(forecasts[(lat, lon)], forecast_start, load_lb),
+                }
                 for lat, lon in grid
             ],
         },
@@ -88,12 +97,14 @@ def _snap(point: LatLon, resolution: float) -> LatLon:
     )
 
 
-def _snap_resolution(route_checkpoints: list[list[Checkpoint]]) -> float:
+def _route_cells(paths: list[RoutePath]) -> tuple[float, set[LatLon]]:
+    """The finest grid whose cells along the routes fit the lookup budget."""
+    samples = [point for path in paths for point in path.sample(ROUTE_SAMPLE_STEP_MI)]
     for resolution in SNAP_RESOLUTIONS_DEG:
-        unique = {_snap(c.point, resolution) for cps in route_checkpoints for c in cps}
-        if len(unique) <= settings.WEATHER_MAX_CHECKPOINT_LOCATIONS:
+        cells = {_snap(point, resolution) for point in samples}
+        if len(cells) <= settings.WEATHER_MAX_CHECKPOINT_LOCATIONS:
             break
-    return resolution
+    return resolution, cells
 
 
 def _serialise_route(

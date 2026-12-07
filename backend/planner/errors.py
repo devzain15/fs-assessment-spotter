@@ -11,6 +11,10 @@ class UpstreamError(PlannerError):
     status_code = 502
 
 
+class RateLimitedError(UpstreamError):
+    """A third-party API refused the request because of its rate limit."""
+
+
 class NoRouteError(PlannerError):
     """No drivable route exists between the two places."""
 

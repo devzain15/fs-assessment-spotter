@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
+from .forecast import Conditions, HourlySeries
 from .geo import LatLon
 from .path import RoutePath
 from .risk import Assessment, RiskLevel, assess
-from .weather import Conditions, HourlySeries
 
 
 @dataclass

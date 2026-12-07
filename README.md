@@ -4,7 +4,7 @@ A React + Django web app that helps a truck driver choose the safest route for a
 
 Enter an origin, destination, departure time and load weight. The app finds three routes, samples the forecast at checkpoints along each one **at the time the truck is expected to be there**, scores every checkpoint against the risk and load rules, and recommends the best route. Everything is drawn on a map, together with a weather heatmap of the trip corridor that can be scrubbed through the next 48 hours.
 
-- **Live app:** _add hosted URL_
+- **Live app:** https://fs-assessment-spotter-q3fl.onrender.com (free hosting: the first visit after a pause takes up to a minute to wake)
 - **Walkthrough video:** _add Loom URL_
 
 ## Running it locally
@@ -42,7 +42,7 @@ React (Vite, TypeScript, MapLibre GL)
 Django + Django REST Framework  (stateless, no database)
         │
         ├── Valhalla   truck routing, alternates      (OSRM as fallback)
-        ├── Open-Meteo hourly forecast: wind, rain, snow
+        ├── Open-Meteo hourly forecast: wind, rain, snow  (MET Norway as fallback)
         └── Photon     place search
 ```
 
@@ -61,6 +61,10 @@ Each route gets a checkpoint at the origin, every 10, 25 or 50 miles (the user's
 ### 3. Weather at arrival time — `planner/weather.py`
 
 For each checkpoint the hourly forecast is read at its ETA, not at departure time. Wind is interpolated between the two surrounding hours. Rain and snow are reported as totals per hour, so the rate used is that of the hour containing the ETA.
+
+Open-Meteo is the primary source. Its free tier is rate-limited per IP address, which on shared hosting can be used up by other tenants, so the app falls back to MET Norway automatically when Open-Meteo refuses or fails. The side panel shows which source a plan used.
+
+Forecasts are looked up on a grid of cells along the routes rather than at each exact checkpoint, fetched for whole days and cached. Changing the sampling interval, load weight or departure hour therefore re-plans from cache without new weather lookups.
 
 ### 4. Risk — `planner/risk.py`
 
@@ -107,7 +111,8 @@ All three routes are drawn at once, each stretch coloured by the risk at its che
 - **Load weight affects risk, not routing.** Bridge and road weight restrictions are not considered.
 - **Times are shown in the browser's time zone**, including ETAs at checkpoints in other zones.
 - **Departure must be within the next 10 days**, the reach of the forecast.
-- **Free API limits.** Open-Meteo's free tier allows about 600 forecast locations per minute, so a plan uses at most 150 for checkpoints and 150 for the heatmap. On long trips nearby checkpoints share a forecast cell (each is still evaluated at its own arrival time) and the heatmap grid becomes coarser. Both caps are settings (`WEATHER_MAX_CHECKPOINT_LOCATIONS`, `HEATMAP_MAX_POINTS`). The routing and geocoding services are public community servers with fair-use policies; all service URLs can be changed through environment variables.
+- **Free API limits.** A plan looks up at most 100 forecast cells for checkpoints and 110 for the heatmap, to stay well inside Open-Meteo's free tier (about 600 locations per minute). On long trips nearby checkpoints share a forecast cell (each is still evaluated at its own arrival time) and the heatmap grid becomes coarser. Both caps are settings (`WEATHER_MAX_CHECKPOINT_LOCATIONS`, `HEATMAP_MAX_POINTS`). The routing and geocoding services are public community servers with fair-use policies; all service URLs can be changed through environment variables.
+- **The fallback forecast is coarser.** MET Norway reports one precipitation amount with no rain/snow split, so precipitation at or below 1 °C is treated as snow at a 10:1 snow-to-liquid ratio. It has no gust data outside the Nordic region, and is hourly for about 2.5 days and 6-hourly after that.
 - **OSRM has no truck profile**, so trips that fall back to it use car routing and car travel times.
 
 ## Project layout
@@ -120,7 +125,9 @@ backend/
     providers/           Valhalla and OSRM clients
     path.py              route polyline with distance and time at each vertex
     analysis.py          checkpoints, ETAs, per-route summary
-    weather.py           Open-Meteo client and forecast lookup
+    weather.py           forecast lookup with caching and source fallback
+    weather_sources/     Open-Meteo and MET Norway clients
+    forecast.py          hourly forecast series and lookup at a point in time
     risk.py              risk thresholds and load rules
     recommend.py         ranking and explanation
     heatmap.py           corridor grid and hourly intensities
@@ -146,6 +153,6 @@ The app is one stateless container with no database and no secrets beyond Django
 | `DJANGO_SECRET_KEY` | Django secret key | development key |
 | `DJANGO_DEBUG` | `true` or `false` | `true` (`false` in the Docker image) |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated host names | `*` |
-| `VALHALLA_URL`, `OSRM_URL`, `OPEN_METEO_URL`, `PHOTON_URL` | Service endpoints | public servers |
+| `VALHALLA_URL`, `OSRM_URL`, `OPEN_METEO_URL`, `MET_NORWAY_URL`, `PHOTON_URL` | Service endpoints | public servers |
 
 On Render's free plan the service sleeps when idle, so the first request after a pause takes up to a minute.

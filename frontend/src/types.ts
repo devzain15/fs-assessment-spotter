@@ -80,6 +80,8 @@ export interface Plan {
   load_lb: number;
   interval_mi: number;
   routes: Route[];
+  /** Forecast providers the weather came from. */
+  weather_sources: string[];
   recommendation: { route_id: string; reason: string; advisory: string | null };
   heatmap: Heatmap;
 }

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime
 
 from django.conf import settings
 
+from .forecast import HourlySeries
 from .geo import MILES_PER_DEG_LAT, LatLon
 from .path import RoutePath
 from .risk import rain_score, snow_score, wind_score
-from .weather import HourlySeries
 
 FORECAST_HOURS = 48
 # Candidate grid spacings in degrees of longitude, finest first. The finest
@@ -52,14 +53,16 @@ def corridor_grid(paths: list[RoutePath]) -> tuple[float, list[LatLon]]:
     return spacing, points
 
 
-def grid_scores(series: HourlySeries, load_lb: float) -> dict[str, list[float]]:
+def grid_scores(series: HourlySeries, start: datetime, load_lb: float) -> dict[str, list[float]]:
     """Hourly 0–1 intensities for each heatmap layer at one grid point.
 
-    Hour ``h`` describes conditions ``h`` hours after departure. The values
+    Hour ``h`` describes conditions ``h`` hours after ``start``. The values
     are the continuous risk scores from ``risk.py`` scaled to 0–1, so the
     heatmap colours line up with the Low → No Travel bands.
     """
-    hours = range(min(FORECAST_HOURS + 1, len(series.wind)))
+    first = round(series.index_of(start))
+    last = len(series.wind) - 1
+    hours = [min(first + h, last) for h in range(FORECAST_HOURS + 1)]
     wind = [wind_score(series.wind[h], load_lb) for h in hours]
     rain = [rain_score(series.rain[h]) for h in hours]
     snow = [snow_score(series.snow[h]) for h in hours]

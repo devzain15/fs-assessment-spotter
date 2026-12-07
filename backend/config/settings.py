@@ -52,13 +52,17 @@ REST_FRAMEWORK = {
 VALHALLA_URL = os.environ.get("VALHALLA_URL", "https://valhalla1.openstreetmap.de")
 OSRM_URL = os.environ.get("OSRM_URL", "https://router.project-osrm.org")
 OPEN_METEO_URL = os.environ.get("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
+MET_NORWAY_URL = os.environ.get(
+    "MET_NORWAY_URL", "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+)
 PHOTON_URL = os.environ.get("PHOTON_URL", "https://photon.komoot.io/api")
 UPSTREAM_TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "25"))
 
-# Open-Meteo's free tier allows roughly 600 forecast locations per minute, so
-# each plan is capped well below that. Raise these when using a paid plan.
-WEATHER_MAX_CHECKPOINT_LOCATIONS = int(os.environ.get("WEATHER_MAX_CHECKPOINT_LOCATIONS", "150"))
-HEATMAP_MAX_POINTS = int(os.environ.get("HEATMAP_MAX_POINTS", "150"))
+# Forecast locations looked up per plan. Open-Meteo's free tier allows about
+# 600 per minute per IP address, and the fallback source takes one request per
+# location, so plans are kept well below that. Raise these on a paid plan.
+WEATHER_MAX_CHECKPOINT_LOCATIONS = int(os.environ.get("WEATHER_MAX_CHECKPOINT_LOCATIONS", "100"))
+HEATMAP_MAX_POINTS = int(os.environ.get("HEATMAP_MAX_POINTS", "110"))
 
 LOGGING = {
     "version": 1,
