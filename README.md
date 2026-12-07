@@ -5,7 +5,7 @@ A React + Django web app that helps a truck driver choose the safest route for a
 Enter an origin, destination, departure time and load weight. The app finds three routes, samples the forecast at checkpoints along each one **at the time the truck is expected to be there**, scores every checkpoint against the risk and load rules, and recommends the best route. Everything is drawn on a map, together with a weather heatmap of the trip corridor that can be scrubbed through the next 48 hours.
 
 - **Live app:** https://fs-assessment-spotter-q3fl.onrender.com (free hosting: the first visit after a pause takes up to a minute to wake)
-- **Walkthrough video:** _add Loom URL_
+- **Walkthrough video:** https://go.screenpal.com/watch/cOliXsnaYyF
 
 ## Running it locally
 
